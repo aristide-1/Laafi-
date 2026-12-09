@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Laafi</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f1f3f6;--surface:#fff;--ink:#12161f;--muted:#697386;--line:#dde2ea;--acc:#5b3df5;--acc-ink:#fff;--like:#e5365f}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1017;--surface:#161b26;--ink:#eef1f7;--muted:#8d97ab;--line:#262d3d;--acc:#8c78ff;--acc-ink:#0d0a24;--like:#ff6b8b}}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.45 "Familjen Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;padding-top:env(safe-area-inset-top,0px)}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:9;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 16px;display:flex;justify-content:space-between;align-items:baseline}
+h1{margin:0;font-size:1.7rem;font-weight:700;letter-spacing:-.04em;color:var(--acc)}
+#status,.link{color:var(--muted);font-size:.85rem;background:none;border:0;font-family:inherit;cursor:pointer}
+main{max-width:600px;margin:0 auto;padding-bottom:170px}
+.post{display:flex;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line);background:var(--surface)}
+.av{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:700;color:#fff}
+.body{min-width:0;flex:1}
+.who{font-weight:700}.when{color:var(--muted);font-size:.85rem;margin-left:6px}
+.txt{margin:2px 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.media{display:block;max-width:100%;max-height:420px;border-radius:12px;margin:4px 0 8px;background:var(--line)}
+.tools{display:flex;gap:18px}
+.tools button{background:none;border:0;padding:6px 0;color:var(--muted);cursor:pointer;font:inherit}
+.tools .liked{color:var(--like);font-weight:700}
+.empty{padding:48px 24px;text-align:center;color:var(--muted)}
+form.compose{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))}
+.in{max-width:600px;margin:0 auto;display:flex;gap:8px;align-items:flex-end}
+textarea,input[type=text],input[type=email],input[type=password]{width:100%;border:1px solid var(--line);border-radius:22px;padding:10px 16px;background:var(--bg);color:var(--ink);font:inherit}
+textarea{flex:1;resize:none;height:44px;max-height:120px}
+.btn{border:0;border-radius:22px;padding:0 20px;height:44px;background:var(--acc);color:var(--acc-ink);font:inherit;font-weight:700;cursor:pointer}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.clip{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--bg);font-size:1.2rem;cursor:pointer}
+.info{max-width:600px;margin:4px auto 0;color:var(--muted);font-size:.8rem;display:flex;justify-content:space-between}
+#auth{max-width:380px;margin:0 auto;padding:40px 20px;display:flex;flex-direction:column;gap:12px}
+#auth h2{margin:0 0 4px}
+#msg{color:var(--like);min-height:1.4em;margin:0}
+.hidden{display:none!important}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+</style>
+</head>
+<body>
+<header><h1>Laafi</h1><span><span id="status"></span> <button class="link hidden" id="out">Déconnexion</button></span></header>
+
+<section id="auth" class="hidden">
+  <h2>Bienvenue sur Laafi</h2>
+  <input type="text" id="name" placeholder="Votre prénom (pour créer un compte)" maxlength="30" autocomplete="nickname">
+  <input type="email" id="email" placeholder="E-mail" autocomplete="email">
+  <input type="password" id="pass" placeholder="Mot de passe (6 caractères min.)" autocomplete="current-password">
+  <p id="msg" role="alert"></p>
+  <button class="btn" id="login">Se connecter</button>
+  <button class="btn ghost" id="signup">Créer un compte</button>
+</section>
+
+<main id="feed" class="hidden"></main>
+
+<form class="compose hidden" id="f">
+  <div class="in">
+    <button type="button" class="clip" id="clip" aria-label="Ajouter une photo ou une vidéo">📎</button>
+    <input type="file" id="file" accept="image/*,video/mp4,video/webm,video/quicktime" class="hidden">
+    <textarea id="t" maxlength="280" placeholder="Quoi de neuf ?" aria-label="Votre message"></textarea>
+    <button class="btn" id="send" disabled>Publier</button>
+  </div>
+  <div class="info"><span id="fname"></span><span id="c">280</span></div>
+</form>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
+<script>
+// 1) Remplacez ces deux valeurs (Supabase > Project Settings > API)
+const SUPABASE_URL="https://pkwadqpsgvsrzaatqyrn.supabase.co";
+const SUPABASE_KEY="sb_publishable_9tpVseqnlKYl0tx0pxLMag_aiIksTHF";
+
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const $=id=>document.getElementById(id);
+const MAX_VIDEO=20*1024*1024;
+let me=null,posts=[],file=null,timer=null;
+
+function ago(d){const s=Math.max(0,(Date.now()-new Date(d))/1000|0);if(s<60)return "à l’instant";if(s<3600)return (s/60|0)+" min";if(s<86400)return (s/3600|0)+" h";return (s/86400|0)+" j"}
+function hue(id){let h=0;for(const c of String(id))h=(h*31+c.charCodeAt(0))%360;return h}
+function show(logged){["feed","f","out"].forEach(i=>$(i).classList.toggle("hidden",!logged));$("auth").classList.toggle("hidden",logged)}
+
+async function load(){
+  const {data,error}=await sb.from("posts").select("*, likes(user_id)").order("created_at",{ascending:false}).limit(60);
+  if(error){$("status").textContent="Erreur de chargement";return}
+  posts=data;render();$("status").textContent="En direct";
+}
+function render(){
+  const feed=$("feed");feed.textContent="";
+  if(!posts.length){const e=document.createElement("p");e.className="empty";e.textContent="Aucun message pour l’instant. Écrivez le premier.";feed.append(e);return}
+  for(const p of posts){
+    const el=document.createElement("article");el.className="post";
+    const av=document.createElement("div");av.className="av";av.style.background=`hsl(${hue(p.user_id)} 55% 45%)`;av.textContent=(p.author||"?")[0].toUpperCase();
+    const body=document.createElement("div");body.className="body";
+    const who=document.createElement("div");
+    const n=document.createElement("span");n.className="who";n.textContent=p.author;
+    const w=document.createElement("span");w.className="when";w.textContent=ago(p.created_at);
+    who.append(n,w);body.append(who);
+    if(p.body){const t=document.createElement("p");t.className="txt";t.textContent=p.body;body.append(t)}
+    if(p.media_url&&p.media_url.startsWith("https://")){
+      const m=document.createElement(p.media_type==="video"?"video":"img");
+      m.src=p.media_url;m.className="media";
+      if(m.tagName==="VIDEO"){m.controls=true;m.preload="metadata";m.playsInline=true}else{m.loading="lazy";m.alt="Photo jointe"}
+      body.append(m);
+    }
+    const tools=document.createElement("div");tools.className="tools";
+    const liked=p.likes.some(l=>l.user_id===me.id);
+    const lb=document.createElement("button");lb.textContent=(liked?"♥ ":"♡ ")+p.likes.length;lb.className=liked?"liked":"";
+    lb.setAttribute("aria-label",liked?"Retirer le j’aime":"Aimer");
+    lb.onclick=()=>toggleLike(p,liked);tools.append(lb);
+    if(p.user_id===me.id){const d=document.createElement("button");d.textContent="Supprimer";d.onclick=()=>del(p);tools.append(d)}
+    body.append(tools);el.append(av,body);feed.append(el);
+  }
+}
+async function toggleLike(p,liked){
+  if(liked)await sb.from("likes").delete().match({post_id:p.id,user_id:me.id});
+  else await sb.from("likes").insert({post_id:p.id});
+}
+async function del(p){
+  if(p.media_url){const path=p.media_url.split("/media/")[1];if(path)await sb.storage.from("media").remove([decodeURIComponent(path)])}
+  await sb.from("posts").delete().eq("id",p.id);
+}
+function compress(f){
+  return new Promise((res,rej)=>{
+    const img=new Image(),u=URL.createObjectURL(f);
+    img.onload=()=>{const k=Math.min(1,1280/Math.max(img.width,img.height));const c=document.createElement("canvas");c.width=img.width*k;c.height=img.height*k;c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?res(b):rej(),"image/jpeg",.82)};
+    img.onerror=rej;img.src=u;
+  });
+}
+function refreshSend(){$("send").disabled=!($("t").value.trim()||file);$("c").textContent=280-$("t").value.length}
+$("t").addEventListener("input",refreshSend);
+$("clip").onclick=()=>$("file").click();
+$("file").onchange=e=>{
+  const f=e.target.files[0];file=null;$("fname").textContent="";
+  if(f){
+    if(f.type.startsWith("video/")&&f.size>MAX_VIDEO){$("fname").textContent="Vidéo trop lourde (20 Mo max)";e.target.value=""}
+    else{file=f;$("fname").textContent="Joint : "+f.name}
+  }
+  refreshSend();
+};
+$("f").addEventListener("submit",async e=>{
+  e.preventDefault();$("send").disabled=true;$("status").textContent="Envoi…";
+  const row={author:me.user_metadata.name||"Anonyme",body:$("t").value.trim()};
+  try{
+    if(file){
+      const isVideo=file.type.startsWith("video/");
+      const blob=isVideo?file:await compress(file);
+      const ext=isVideo?(file.name.split(".").pop()||"mp4").toLowerCase().replace(/[^a-z0-9]/g,""):"jpg";
+      const path=`${me.id}/${Date.now()}.${ext}`;
+      const up=await sb.storage.from("media").upload(path,blob,{contentType:isVideo?file.type:"image/jpeg"});
+      if(up.error)throw up.error;
+      row.media_url=sb.storage.from("media").getPublicUrl(path).data.publicUrl;
+      row.media_type=isVideo?"video":"image";
+    }
+    const {error}=await sb.from("posts").insert(row);
+    if(error)throw error;
+    $("t").value="";file=null;$("file").value="";$("fname").textContent="";
+  }catch(err){$("status").textContent="Publication impossible"}
+  refreshSend();load();
+});
+
+async function auth(kind){
+  $("msg").textContent="";
+  const email=$("email").value.trim(),password=$("pass").value;
+  if(kind==="signup"){
+    const name=$("name").value.trim();if(!name){$("msg").textContent="Indiquez votre prénom.";return}
+    const {error}=await sb.auth.signUp({email,password,options:{data:{name}}});
+    if(error)$("msg").textContent=error.message;
+    else $("msg").textContent="Compte créé. Si besoin, confirmez votre e-mail puis connectez-vous.";
+  }else{
+    const {error}=await sb.auth.signInWithPassword({email,password});
+    if(error)$("msg").textContent="Connexion impossible : vérifiez l’e-mail et le mot de passe.";
+  }
+}
+$("login").onclick=()=>auth("login");
+$("signup").onclick=()=>auth("signup");
+$("out").onclick=()=>sb.auth.signOut();
+
+function start(){
+  load();
+  sb.channel("laafi").on("postgres_changes",{event:"*",schema:"public"},()=>{clearTimeout(timer);timer=setTimeout(load,300)}).subscribe();
+}
+sb.auth.onAuthStateChange((ev,session)=>{
+  if(session&&!me){me=session.user;show(true);start()}
+  else if(!session&&me){me=null;sb.removeAllChannels();show(false)}
+  else if(!session){show(false)}
+});
+</script>
+</body>
+</html>
